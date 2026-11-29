@@ -13,6 +13,7 @@ import (
 )
 
 type pageView struct {
+	web.Language
 	Kind, Title, Nav, Error string
 	Home, Account           string
 	User                    account
@@ -34,29 +35,29 @@ func (b boardView) NotesText() string {
 }
 
 func (a *Server) page(w http.ResponseWriter, r *http.Request, name string, data any, status int) {
-	p := pageView{Kind: name, Home: a.cfg.LandingOrigin, Account: a.verifier.AccountURL(a.cfg.LandingOrigin), User: user(r), Data: data}
+	p := pageView{Language: requestLanguage(r), Kind: name, Home: a.cfg.LandingOrigin, Account: a.verifier.AccountURL(a.cfg.LandingOrigin), User: user(r), Data: data}
 	switch v := data.(type) {
 	case setupPage:
-		p.Title, p.Nav, p.Error = "New game", "new", v.Error
+		p.Title, p.Nav, p.Error = p.T("New game"), "new", p.T(v.Error)
 	case gamesPage:
-		p.Title, p.Nav = "Sessions", "sessions"
+		p.Title, p.Nav = p.T("Sessions"), "sessions"
 		if v.Archive {
-			p.Title, p.Nav = "Archive", "archive"
+			p.Title, p.Nav = p.T("Archive"), "archive"
 		}
 	case []collectionView:
-		p.Title, p.Nav = "Puzzles", "puzzles"
+		p.Title, p.Nav = p.T("Puzzles"), "puzzles"
 	case gamePage:
-		p.Title, p.Nav, p.Error = v.Difficulty.Title()+" game", "sessions", v.Error
+		p.Title, p.Nav, p.Error = p.T("%s game", p.T(v.Difficulty.Title())), "sessions", p.T(v.Error)
 		backURL, backLabel := "/sessions", "← Sessions"
 		if v.Archived {
 			p.Nav, backURL, backLabel = "archive", "/archive", "← Archive"
 		}
 		p.Board = &boardView{State: v.State, Title: p.Title, URL: "/games/" + v.ID.String(), Givens: v.Givens,
-			BackURL: backURL, BackLabel: backLabel, ReadOnly: v.Archived, Completed: v.CompletedAt != nil}
+			BackURL: backURL, BackLabel: p.T(backLabel), ReadOnly: v.Archived, Completed: v.CompletedAt != nil}
 	case puzzlePage:
-		p.Title, p.Nav = v.Title+" "+strconv.Itoa(v.Slot), "puzzles"
+		p.Title, p.Nav = p.T("%s %d", p.T(v.Title), v.Slot), "puzzles"
 		p.Board = &boardView{State: v.State, Title: p.Title, URL: "/puzzles/" + v.Collection + "/" + strconv.Itoa(v.Slot), Givens: v.Givens,
-			BackURL: "/puzzles", BackLabel: "← Puzzles", ReadOnly: v.CompletedAt != nil,
+			BackURL: "/puzzles", BackLabel: p.T("← Puzzles"), ReadOnly: v.CompletedAt != nil,
 			Completed: v.CompletedAt != nil, Puzzle: true, Next: v.Next}
 	}
 	if p.Board != nil {
@@ -66,10 +67,11 @@ func (a *Server) page(w http.ResponseWriter, r *http.Request, name string, data 
 	var out bytes.Buffer
 	if err := web.Render(&out, p); err != nil {
 		logging.Fail(r.Context(), slog.LevelError, "page_render", err)
-		http.Error(w, "Sudoku could not load this page.", http.StatusInternalServerError)
+		localizedHTTPError(w, r, "Sudoku could not load this page.", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	languageHeaders(w, p.Language)
 	w.WriteHeader(status)
 	_, _ = w.Write(out.Bytes())
 }

@@ -52,7 +52,7 @@ func (a *Server) puzzles(w http.ResponseWriter, r *http.Request) {
 	progress, err := a.progress(r)
 	if err != nil {
 		status, message := result(r, err)
-		http.Error(w, message, status)
+		localizedHTTPError(w, r, message, status)
 		return
 	}
 	collections := make([]collectionView, 0, len(a.collections))
@@ -90,20 +90,20 @@ func (a *Server) definition(r *http.Request) (catalog.Collection, int, bool) {
 func (a *Server) puzzle(w http.ResponseWriter, r *http.Request) {
 	c, slot, ok := a.definition(r)
 	if !ok {
-		http.NotFound(w, r)
+		localizedHTTPError(w, r, "404 page not found", http.StatusNotFound)
 		return
 	}
 	givens := c.Puzzles[slot-1]
 	state, err := a.store.Attempt(r.Context(), user(r).ID, c.Key, slot, givens)
 	if err != nil {
 		status, message := result(r, err)
-		http.Error(w, message, status)
+		localizedHTTPError(w, r, message, status)
 		return
 	}
 	progress, err := a.progress(r)
 	if err != nil {
 		status, message := result(r, err)
-		http.Error(w, message, status)
+		localizedHTTPError(w, r, message, status)
 		return
 	}
 	page := puzzlePage{State: state, Collection: c.Key, Title: c.Title, Givens: givens, Slot: slot}
@@ -120,7 +120,7 @@ func (a *Server) puzzle(w http.ResponseWriter, r *http.Request) {
 func (a *Server) savePuzzle(w http.ResponseWriter, r *http.Request) {
 	c, slot, ok := a.definition(r)
 	if !ok {
-		http.NotFound(w, r)
+		localizedHTTPError(w, r, "404 page not found", http.StatusNotFound)
 		return
 	}
 	edit, ok := parseEdit(r)

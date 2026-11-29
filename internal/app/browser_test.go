@@ -72,6 +72,60 @@ window.editCell = (index, digit) => {
 	return b
 }
 
+func TestBrowserHungarianSudoku(t *testing.T) {
+	requireBrowser(t)
+	collections, _, _ := testPuzzles(t)
+	storage := testStorage(t, collections)
+	var conflict atomic.Bool
+	b := sudokuBrowser(t, storage, uuid.New(), collections, func(req browser.Request) *browser.Response {
+		if req.Method == "POST" && strings.HasSuffix(req.URL, "/save") && conflict.Load() {
+			return &browser.Response{Status: http.StatusConflict}
+		}
+		return nil
+	})
+	b.Call("Network.enable", nil)
+	b.Call("Network.setExtraHTTPHeaders", map[string]any{"headers": map[string]string{"Accept-Language": "hu-HU"}})
+	b.Navigate(testOrigin + "/games/new")
+	b.Run(`
+assert(document.documentElement.lang === 'hu', 'document language');
+const difficulty = el('#difficulty');
+difficulty.value = 'easy';
+difficulty.dispatchEvent(new Event('change', {bubbles: true}));
+assert(el('[data-example]').getAttribute('aria-label') === 'Mintatábla (Könnyű)', 'example board language');
+el('.app-nav a[href="/puzzles"]').click();
+await wait(() => document.querySelector('[data-preview]'));
+assert(el('[data-preview]').getAttribute('aria-label') === '1. feladvány · Még nincs elkezdve', 'tile label');
+await settled();
+el('[data-preview]').click();
+await wait(() => document.querySelector('[data-play] [data-cell][tabindex="0"]'));
+assert(el('[data-cell="0"]').getAttribute('aria-label') === '1. sor, 1. oszlop, üres', 'empty cell label');
+assert(el('[data-cell="2"]').getAttribute('aria-label') === '1. sor, 3. oszlop, megadott szám: 4', 'clue label');
+editCell(0, 9);
+await wait(() => el('[data-status]').textContent === 'Mentve');
+assert(el('[data-cell="0"]').getAttribute('aria-label') === '1. sor, 1. oszlop, 9', 'edited cell label');
+`)
+	conflict.Store(true)
+	b.Run(`
+el('[data-pencil]').click();
+editCell(1, 3);
+await wait(() => !el('[data-reload]').hidden);
+assert(el('[data-status]').textContent === 'A mentett tábla megváltozott. A nem mentett lépéseid ezen a táblán megmaradtak.', 'conflict message');
+assert(el('[data-cell="1"]').getAttribute('aria-label') === '1. sor, 2. oszlop, ceruzajegyzetek: 3', 'retained pencil label');
+assert(cspViolations.length === 0, 'CSP violation: ' + cspViolations);
+`)
+	for _, theme := range []string{"light", "dark"} {
+		b.Call("Emulation.setEmulatedMedia", map[string]any{"features": []map[string]string{{"name": "prefers-color-scheme", "value": theme}}})
+		for _, width := range []int{320, 390, 768, 1440} {
+			b.Viewport(width, 1000)
+			b.Run(`await frame();assert(document.documentElement.scrollWidth<=innerWidth,'Hungarian page overflow');`)
+			if width == 390 || width == 1440 {
+				captureSudoku(t, b, "hungarian-"+theme+"-"+strconv.Itoa(width))
+			}
+		}
+	}
+	b.AssertNoErrors()
+}
+
 func TestBrowserSaveAndNavigation(t *testing.T) {
 	requireBrowser(t)
 	collections, givens, solution := testPuzzles(t)

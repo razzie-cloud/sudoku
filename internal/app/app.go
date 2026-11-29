@@ -94,17 +94,17 @@ func (a *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	logging.SetRoute(ctx, pattern)
 	if a.verifier.Verify(r, false) != nil {
 		w.Header().Set("HX-Refresh", "true")
-		http.Error(w, "Your cloud session expired. Sign in again.", http.StatusUnauthorized)
+		localizedHTTPError(w, r, "Your cloud session expired. Sign in again.", http.StatusUnauthorized)
 		return
 	}
 	id, err := uuid.Parse(r.Header.Get("X-Auth-Request-User"))
 	if err != nil || id == uuid.Nil {
-		http.Error(w, "Verified identity required.", http.StatusForbidden)
+		localizedHTTPError(w, r, "Verified identity required.", http.StatusForbidden)
 		return
 	}
 	if r.Method == http.MethodPost {
 		if len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") != a.cfg.Origin {
-			http.Error(w, "Submit this form from Sudoku.", http.StatusForbidden)
+			localizedHTTPError(w, r, "Submit this form from Sudoku.", http.StatusForbidden)
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
@@ -127,7 +127,7 @@ type saveResponse struct {
 func saveReply(w http.ResponseWriter, r *http.Request, state store.State, err error) {
 	status, message := result(r, err)
 	if status == http.StatusInternalServerError || status == http.StatusNotFound {
-		http.Error(w, message, status)
+		localizedHTTPError(w, r, message, status)
 		return
 	}
 	reply(w, status, saveResponse{state, message})

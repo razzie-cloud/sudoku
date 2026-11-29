@@ -66,7 +66,7 @@ func (a *Server) setup(w http.ResponseWriter, r *http.Request, id uuid.UUID, sel
 
 func (a *Server) createGame(w http.ResponseWriter, r *http.Request) {
 	if !parseForm(r) {
-		http.Error(w, "The form is too large or invalid.", http.StatusUnprocessableEntity)
+		localizedHTTPError(w, r, "The form is too large or invalid.", http.StatusUnprocessableEntity)
 		return
 	}
 	difficulty := board.Difficulty(field(r, "difficulty"))
@@ -106,13 +106,13 @@ func (a *Server) games(w http.ResponseWriter, r *http.Request) {
 	archived := r.URL.Path == "/archive"
 	cursor, err := decodeCursor(r.URL.Query().Get("before"))
 	if err != nil {
-		http.Error(w, "Invalid page cursor.", http.StatusBadRequest)
+		localizedHTTPError(w, r, "Invalid page cursor.", http.StatusBadRequest)
 		return
 	}
 	games, next, err := a.store.Games(r.Context(), user(r).ID, archived, cursor)
 	if err != nil {
 		status, message := result(r, err)
-		http.Error(w, message, status)
+		localizedHTTPError(w, r, message, status)
 		return
 	}
 	page := gamesPage{Games: games, Archive: archived}
@@ -149,13 +149,13 @@ func decodeCursor(value string) (store.Cursor, error) {
 func (a *Server) game(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		http.NotFound(w, r)
+		localizedHTTPError(w, r, "404 page not found", http.StatusNotFound)
 		return
 	}
 	game, err := a.store.Game(r.Context(), user(r).ID, id)
 	if err != nil {
 		status, message := result(r, err)
-		http.Error(w, message, status)
+		localizedHTTPError(w, r, message, status)
 		return
 	}
 	a.page(w, r, "game", gamePage{Game: game}, http.StatusOK)
@@ -164,7 +164,7 @@ func (a *Server) game(w http.ResponseWriter, r *http.Request) {
 func (a *Server) saveGame(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		http.NotFound(w, r)
+		localizedHTTPError(w, r, "404 page not found", http.StatusNotFound)
 		return
 	}
 	edit, ok := parseEdit(r)
@@ -179,17 +179,17 @@ func (a *Server) saveGame(w http.ResponseWriter, r *http.Request) {
 func (a *Server) archiveGame(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		http.NotFound(w, r)
+		localizedHTTPError(w, r, "404 page not found", http.StatusNotFound)
 		return
 	}
 	if !parseForm(r) {
-		http.Error(w, "The form is too large or invalid.", http.StatusUnprocessableEntity)
+		localizedHTTPError(w, r, "The form is too large or invalid.", http.StatusUnprocessableEntity)
 		return
 	}
 	revision, err := strconv.ParseInt(field(r, "revision"), 10, 64)
 	action := field(r, "action")
 	if err != nil || (action != "archive" && action != "resume") {
-		http.Error(w, "Invalid archive request.", http.StatusUnprocessableEntity)
+		localizedHTTPError(w, r, "Invalid archive request.", http.StatusUnprocessableEntity)
 		return
 	}
 	game, err := a.store.ArchiveGame(r.Context(), user(r).ID, id, action == "archive", revision)
@@ -199,7 +199,7 @@ func (a *Server) archiveGame(w http.ResponseWriter, r *http.Request) {
 			a.page(w, r, "game", gamePage{Game: game, Error: message}, status)
 			return
 		}
-		http.Error(w, message, status)
+		localizedHTTPError(w, r, message, status)
 		return
 	}
 	if game.Archived {

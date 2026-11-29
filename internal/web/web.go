@@ -3,7 +3,6 @@ package web
 
 import (
 	"embed"
-	"fmt"
 	"html/template"
 	"io"
 	"io/fs"
@@ -18,7 +17,6 @@ var assets embed.FS
 
 var templates = template.Must(template.New("sudoku").Funcs(template.FuncMap{
 	"noteDigits": noteDigits,
-	"cellLabel":  cellLabel,
 	"tileStatus": tileStatus,
 }).ParseFS(assets, "templates.html"))
 
@@ -35,13 +33,13 @@ func noteDigits(mask uint16) [board.Size]string {
 	return digits
 }
 
-func cellLabel(cell int, clue, digit uint8, notes uint16) string {
-	label := fmt.Sprintf("Row %d, column %d", cell/board.Size+1, cell%board.Size+1)
+func (l Language) CellLabel(cell int, clue, digit uint8, notes uint16) string {
+	pattern, value := cellEmpty, ""
 	switch {
 	case clue != 0:
-		return fmt.Sprintf("%s, clue %d", label, clue)
+		pattern, value = cellClue, strconv.Itoa(int(clue))
 	case digit != 0:
-		return fmt.Sprintf("%s, %d", label, digit)
+		pattern, value = cellValue, strconv.Itoa(int(digit))
 	case notes != 0:
 		var marked []string
 		for _, digit := range noteDigits(notes) {
@@ -49,10 +47,12 @@ func cellLabel(cell int, clue, digit uint8, notes uint16) string {
 				marked = append(marked, digit)
 			}
 		}
-		return label + ", pencil marks " + strings.Join(marked, ", ")
-	default:
-		return label + ", empty"
+		pattern, value = cellNotes, strings.Join(marked, ", ")
 	}
+	label := l.T(pattern)
+	label = strings.ReplaceAll(label, "{row}", strconv.Itoa(cell/board.Size+1))
+	label = strings.ReplaceAll(label, "{column}", strconv.Itoa(cell%board.Size+1))
+	return strings.ReplaceAll(label, "{value}", value)
 }
 
 func tileStatus(status string) string {

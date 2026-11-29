@@ -1,12 +1,16 @@
 (() => {
   'use strict';
 
+  const messages = JSON.parse(document.body.dataset.messages);
+  const text = (key, values = {}) =>
+    messages[key].replace(/\{([a-z]+)\}/g, (placeholder, name) => values[name] ?? placeholder);
+
   const noteAlphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
   const digit = value => value || '';
   const encodeNotes = notes => notes.map(mask => noteAlphabet[mask >> 6] + noteAlphabet[mask & 63]).join('');
   const decodeNotes = text => Array.from({length: 81}, (_, i) =>
     (noteAlphabet.indexOf(text[2 * i]) << 6) | noteAlphabet.indexOf(text[2 * i + 1]));
-  const leaveMessage = 'Leave this board and discard unsaved moves?';
+  const leaveMessage = text('leaveDraft');
 
   class Editor {
     constructor(root) {
@@ -61,7 +65,7 @@
 
     click(event) {
       if (event.target.closest('[data-reload]')) {
-        if (window.confirm('Discard unsaved moves and load the saved board?')) {
+        if (window.confirm(text('discardMoves'))) {
           this.dispose();
           editor = null;
           location.reload();
@@ -122,7 +126,7 @@
       this.edits++;
       this.paint();
       if (!this.failed) {
-        this.status.textContent = this.dirty ? 'Saving…' : 'Saved';
+        this.status.textContent = this.dirty ? text('saving') : text('saved');
         clearTimeout(this.timer);
         this.timer = setTimeout(() => void this.flush(), 200);
       }
@@ -147,8 +151,11 @@
           Math.floor(j / 27) === Math.floor(row / 3) && Math.floor((j % 9) / 3) === Math.floor(column / 3)
         ));
         cell.classList.toggle('conflict', Boolean(conflicting && !this.givens[i]));
-        const content = this.givens[i] ? 'clue ' + value : value || (notes.length ? 'pencil marks ' + notes.join(', ') : 'empty');
-        cell.setAttribute('aria-label', 'Row ' + (row + 1) + ', column ' + (column + 1) + ', ' + content);
+        let label = 'cellEmpty';
+        if (this.givens[i]) label = 'cellClue';
+        else if (value) label = 'cellValue';
+        else if (notes.length) label = 'cellNotes';
+        cell.setAttribute('aria-label', text(label, {row: row + 1, column: column + 1, value: value || notes.join(', ')}));
       }
     }
 
@@ -166,7 +173,7 @@
       const controller = new AbortController();
       this.controller = controller;
       const timeout = setTimeout(() => controller.abort(), 12000);
-      this.status.textContent = 'Saving…';
+      this.status.textContent = text('saving');
       try {
         const response = await fetch(this.root.dataset.saveUrl, {
           method: 'POST', redirect: 'manual', signal: controller.signal,
@@ -174,16 +181,16 @@
         });
         if (this.disposed) return;
         if (response.status === 401 || response.type === 'opaqueredirect') {
-          this.fail('Sign in again to save your moves.', {auth: true});
+          this.fail(text('signIn'), {auth: true});
           return;
         }
         if (response.status === 409) {
-          this.fail('The saved board changed. Your unsaved moves are still on this board.', {conflict: true});
+          this.fail(text('boardChanged'), {conflict: true});
           return;
         }
         if (!response.ok) {
           this.uncertain = response.status >= 500;
-          this.fail('Could not save your moves. Try again.');
+          this.fail(text('saveFailed'));
           return;
         }
         const {state} = await response.json();
@@ -195,11 +202,11 @@
         this.uncertain = false;
         this.actions.hidden = true;
         if (state.completed_at) this.complete(state);
-        else this.status.textContent = this.changed ? 'Saving…' : 'Saved';
+        else this.status.textContent = this.changed ? text('saving') : text('saved');
       } catch {
         if (!this.disposed) {
           this.uncertain = true;
-          this.fail('Could not save your moves. Try again.');
+          this.fail(text('saveFailed'));
         }
       } finally {
         clearTimeout(timeout);
@@ -215,7 +222,7 @@
       }
       if (!this.failed && !this.readonly && !this.disposed) {
         this.actions.hidden = true;
-        this.status.textContent = 'Saved';
+        this.status.textContent = text('saved');
       }
       return !this.dirty;
     }
@@ -237,14 +244,14 @@
         this.archive.hidden = true;
         const back = this.root.querySelector('[data-back]');
         back.href = '/archive';
-        back.textContent = '← Archive';
+        back.textContent = text('backToArchive');
         window.htmx?.process(back);
         document.querySelector('.app-nav [aria-current="page"]')?.removeAttribute('aria-current');
         document.querySelector('.app-nav a[href="/archive"]')?.setAttribute('aria-current', 'page');
       }
       const next = this.root.querySelector('[data-next]');
       if (next) next.hidden = false;
-      this.status.textContent = 'Solved';
+      this.status.textContent = text('solved');
       fireworks.play();
     }
 
@@ -381,7 +388,7 @@
       difficulty.addEventListener('change', () => {
         const option = difficulty.selectedOptions[0];
         paintPreview(example, option.dataset.example);
-        example.setAttribute('aria-label', option.textContent + ' example board');
+        example.setAttribute('aria-label', option.dataset.exampleLabel);
       });
     }
   }
@@ -471,8 +478,8 @@
     const retry = document.createElement('a');
     retry.href = destination.href;
     retry.setAttribute('hx-boost', 'false');
-    retry.textContent = 'Open the page again';
-    notice.replaceChildren('Unable to open this page. ', retry);
+    retry.textContent = text('reopen');
+    notice.replaceChildren(text('navigationError') + ' ', retry);
   }
   document.addEventListener('htmx:sendError', navigationFailed);
   document.addEventListener('htmx:responseError', navigationFailed);
