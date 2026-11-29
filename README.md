@@ -10,7 +10,7 @@ the save. It respects reduced-motion preferences and does not replay when
 reopening a solved board. The embedded `fireworks.js` matches Chess's copy so
 each service remains independently deployable.
 
-See [the design](docs/design.md) for the difficulty levels, save behavior and
+See the [service reference](docs/reference.md) for the difficulty levels, save behavior and
 platform integration. This repository owns the Go module
 `github.com/razzie-cloud/sudoku`.
 

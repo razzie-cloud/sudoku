@@ -1,4 +1,4 @@
-# Sudoku design
+# Sudoku reference
 
 ## Play and navigation
 
@@ -69,16 +69,3 @@ saves and archive changes. Require Gateway's signed UUID on the app host and
 validate the configured Origin on writes. Use owner-scoped statements even for
 administrators. Expose private GET/HEAD `/healthz` and `/readyz`, with readiness
 checking PostgreSQL in the background.
-
-## Implementation order
-
-1. Commit the design and independent Go module.
-2. Implement and verify the generator, collections, PostgreSQL persistence and
-   authenticated HTTP service. Reuse Chess's Gateway verifier, broker discovery,
-   health/logging conventions and migration locking.
-3. Implement and verify the embedded UI. Reuse the shared branded header,
-   PicoCSS and HTMX assets, and adapt Chess's navigation and board preview layout.
-4. Add the container and CI workflow, local Compose and Swarm wiring, broker
-   scope, image-tag selection, and then the Landing card and Sudoku icon.
-   Check both stacks, service suites and browser flows. Register the parent
-   gitlink once the independent repository commit is available on its remote.

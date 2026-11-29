@@ -2,7 +2,7 @@
 
 This independent Go module is `github.com/razzie-cloud/sudoku`. Keep app code
 here, parent Compose and coordination files in the parent, and Swarm files in
-`infra`. Follow [the design](docs/design.md).
+`infra`. See the [service reference](docs/reference.md).
 
 - Require signed Gateway UUID assertions on the application host. Verify
   mutation Origin and scope every player query by the verified owner. Keep
