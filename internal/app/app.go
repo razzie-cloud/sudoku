@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -55,7 +56,6 @@ func New(cfg config.Config, storage *store.Store, verifier *gatewayidentity.Veri
 		return nil, errors.New("Sudoku requires a configured origin and signed gateway identity")
 	}
 	a := &Server{cfg: cfg, store: storage, verifier: verifier, health: monitor, host: origin.Host, mux: http.NewServeMux(), collections: collections, generating: make(chan struct{}, 2)}
-	a.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(web.Static()))))
 	a.mux.HandleFunc("GET /{$}", a.games)
 	a.mux.HandleFunc("GET /sessions", a.games)
 	a.mux.HandleFunc("GET /archive", a.games)
@@ -85,6 +85,11 @@ func (a *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.NotFound(w, r)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/static/") {
+		logging.SetRoute(r.Context(), "/static/")
+		web.ServeStatic(w, r)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)

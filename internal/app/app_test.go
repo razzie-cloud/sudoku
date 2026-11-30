@@ -86,6 +86,11 @@ func TestProtectedRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	asset := httptest.NewRecorder()
+	handler.ServeHTTP(asset, httptest.NewRequest(http.MethodGet, testOrigin+"/static/sudoku.css", nil))
+	if asset.Code != http.StatusOK || asset.Header().Get("Cache-Control") != "public, max-age=60, s-maxage=300" {
+		t.Fatalf("public Sudoku asset: %d %v", asset.Code, asset.Header())
+	}
 	for _, tc := range []struct {
 		method, path, origin, body, contentType string
 		sign                                    bool
@@ -96,6 +101,7 @@ func TestProtectedRoutes(t *testing.T) {
 		{"GET", "/healthz", "", "", "", true, 404},
 		{"GET", "http://127.0.0.1:8080/healthz", "", "", "", false, 200},
 		{"GET", "https://other.example/games/new", "", "", "", true, 404},
+		{"GET", "https://other.example/static/sudoku.css", "", "", "", false, 404},
 		{"POST", "/games", "https://other.example", "", "", true, 403},
 		{"POST", "/games", testOrigin, strings.Repeat("x", 4200), "application/x-www-form-urlencoded", true, 422},
 	} {

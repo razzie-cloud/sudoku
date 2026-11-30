@@ -4,7 +4,8 @@ This independent Go module is `github.com/razzie-cloud/sudoku`. Keep app code
 here, parent Compose and coordination files in the parent, and Swarm files in
 `infra`. See the [service reference](docs/reference.md).
 
-- Require signed Gateway UUID assertions on the application host. Verify
+- Require signed Gateway UUID assertions for application state. Serve embedded
+  GET/HEAD `/static/*` files after host validation. Verify
   mutation Origin and scope every player query by the verified owner. Keep
   startup, logs and private readiness consistent with Chess.
 - Keep published collection keys, slot numbers and boards immutable. Validate
