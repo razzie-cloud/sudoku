@@ -382,15 +382,7 @@
     const root = document.querySelector('[data-play]');
     if (root && editor?.root !== root) editor = new Editor(root);
     const difficulty = document.querySelector('#difficulty');
-    const example = document.querySelector('[data-example]');
-    if (difficulty && !difficulty.dataset.ready) {
-      difficulty.dataset.ready = 'true';
-      difficulty.addEventListener('change', () => {
-        const option = difficulty.selectedOptions[0];
-        paintPreview(example, option.dataset.example);
-        example.setAttribute('aria-label', option.dataset.exampleLabel);
-      });
-    }
+    if (difficulty) difficulty.dataset.ready = 'true';
   }
 
   // HTMX discards history snapshots. Keep entry indices so cancelling a
@@ -444,6 +436,10 @@
     else event.preventDefault();
   });
   document.addEventListener('htmx:beforeSwap', event => {
+    if (event.detail.requestConfig?.elt?.matches('.setup-refresh, #difficulty') && [422, 503].includes(event.detail.xhr.status)) {
+      event.detail.shouldSwap = true;
+      event.detail.isError = false;
+    }
     if (event.detail.target?.id !== 'workspace' || !event.detail.shouldSwap || !editor?.dirty) return;
     const permission = approved.get(event.detail.xhr);
     if (permission?.editor === editor && permission.edits === editor.edits) return;
@@ -465,8 +461,9 @@
 
   function navigationFailed(event) {
     const destination = event.detail.elt?.closest('a[href]');
+    const refresh = event.detail.elt?.closest('[data-setup]');
     const main = document.querySelector('#main');
-    if (event.detail.target?.id !== 'workspace' || !destination || !main) return;
+    if (event.detail.target?.id !== 'workspace' || (!destination && !refresh) || !main) return;
     let notice = main.querySelector('#navigation-error');
     if (!notice) {
       notice = document.createElement('p');
@@ -476,7 +473,7 @@
       main.prepend(notice);
     }
     const retry = document.createElement('a');
-    retry.href = destination.href;
+    retry.href = destination?.href || '/games/new';
     retry.setAttribute('hx-boost', 'false');
     retry.textContent = text('reopen');
     notice.replaceChildren(text('navigationError') + ' ', retry);

@@ -22,13 +22,9 @@ type setupPage struct {
 	ID         uuid.UUID
 	Difficulty board.Difficulty
 	Example    board.Board
-	Options    []difficultyOption
+	Options    [5]board.Difficulty
+	CanStart   bool
 	Error      string
-}
-
-type difficultyOption struct {
-	Difficulty board.Difficulty
-	Example    board.Board
 }
 
 type gamesPage struct {
@@ -43,24 +39,38 @@ type gamePage struct {
 }
 
 func (a *Server) newGame(w http.ResponseWriter, r *http.Request) {
-	a.setup(w, r, uuid.New(), board.Medium, "", http.StatusOK)
+	id, difficulty := uuid.New(), board.Medium
+	if value := r.URL.Query().Get("difficulty"); value != "" {
+		difficulty = board.Difficulty(value)
+	}
+	if !difficulty.Valid() {
+		a.setup(w, r, id, board.Medium, board.Board{}, "Choose a difficulty.", http.StatusUnprocessableEntity)
+		return
+	}
+	generation, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	var givens board.Board
+	var err error
+	select {
+	case a.generating <- struct{}{}:
+		givens, err = board.Generate(generation, difficulty, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
+		<-a.generating
+	case <-generation.Done():
+		err = generation.Err()
+	}
+	if err != nil {
+		if previous := board.Difficulty(r.URL.Query().Get("preview_difficulty")); previous.Valid() {
+			difficulty = previous
+			givens, _ = board.Parse(r.URL.Query().Get("givens"))
+		}
+		a.setup(w, r, id, difficulty, givens, "Could not generate this game. Try again.", http.StatusServiceUnavailable)
+		return
+	}
+	a.setup(w, r, id, difficulty, givens, "", http.StatusOK)
 }
 
-func (a *Server) setup(w http.ResponseWriter, r *http.Request, id uuid.UUID, selected board.Difficulty, message string, status int) {
-	view := setupPage{ID: id, Difficulty: selected, Error: message}
-	for _, difficulty := range board.Difficulties() {
-		option := difficultyOption{Difficulty: difficulty}
-		for _, collection := range a.collections {
-			if collection.Difficulty == difficulty && len(collection.Puzzles) != 0 {
-				option.Example = collection.Puzzles[0]
-				break
-			}
-		}
-		view.Options = append(view.Options, option)
-		if selected == difficulty {
-			view.Example = option.Example
-		}
-	}
+func (a *Server) setup(w http.ResponseWriter, r *http.Request, id uuid.UUID, selected board.Difficulty, givens board.Board, message string, status int) {
+	view := setupPage{ID: id, Difficulty: selected, Example: givens, Options: board.Difficulties(), CanStart: givens != (board.Board{}), Error: message}
 	a.page(w, r, "setup", view, status)
 }
 
@@ -72,31 +82,27 @@ func (a *Server) createGame(w http.ResponseWriter, r *http.Request) {
 	difficulty := board.Difficulty(field(r, "difficulty"))
 	id, err := uuid.Parse(field(r, "id"))
 	if err != nil || id == uuid.Nil || !difficulty.Valid() {
-		a.setup(w, r, uuid.New(), board.Medium, "Choose a difficulty.", http.StatusUnprocessableEntity)
+		a.setup(w, r, uuid.New(), board.Medium, board.Board{}, "Choose a difficulty.", http.StatusUnprocessableEntity)
+		return
+	}
+	givens, err := board.Parse(field(r, "givens"))
+	if err != nil {
+		a.setup(w, r, id, difficulty, board.Board{}, "The board or revision is invalid.", http.StatusUnprocessableEntity)
+		return
+	}
+	unique, err := board.Unique(r.Context(), givens)
+	if err != nil || !unique || board.Rate(givens) != difficulty {
+		a.setup(w, r, id, difficulty, givens, "The board or revision is invalid.", http.StatusUnprocessableEntity)
 		return
 	}
 	ctx, owner := r.Context(), user(r).ID
 	_, err = a.store.Game(ctx, owner, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		generation, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-		var givens board.Board
-		select {
-		case a.generating <- struct{}{}:
-			givens, err = board.Generate(generation, difficulty, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
-			<-a.generating
-		case <-generation.Done():
-			err = generation.Err()
-		}
-		if err != nil {
-			a.setup(w, r, id, difficulty, "Could not generate this game. Try again.", http.StatusServiceUnavailable)
-			return
-		}
 		_, err = a.store.CreateGame(ctx, owner, id, difficulty, givens)
 	}
 	if err != nil {
 		status, message := result(r, err)
-		a.setup(w, r, id, difficulty, message, status)
+		a.setup(w, r, id, difficulty, givens, message, status)
 		return
 	}
 	http.Redirect(w, r, "/games/"+id.String(), http.StatusSeeOther)

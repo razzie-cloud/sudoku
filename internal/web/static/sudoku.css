@@ -177,6 +177,9 @@ footer { text-align: center; color: var(--pico-muted-color); padding: 2rem 1rem;
 .play-board, .example-board { width: 100%; max-width: 600px; }
 .example-board .sudoku-grid { max-width: 480px; }
 .play-sidebar { min-width: 0; width: min(100%, 365px); }
+.setup-actions .setup-refresh { position: relative; flex: 0 0 auto; width: auto; }
+.setup-refresh::after { content: ""; position: absolute; inset-block: 25%; inset-inline-start: 0; border-inline-start: 1px solid currentColor; opacity: .3; pointer-events: none; }
+.setup-refresh svg { display: block; }
 .sudoku-grid {
   display: grid;
   grid-template-columns: repeat(9, minmax(0, 1fr));

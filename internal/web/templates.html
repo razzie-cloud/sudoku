@@ -55,11 +55,16 @@
     <h2>{{$.T "Game difficulty"}}</h2>
     <form action="/games" method="post" hx-boost="false" data-setup>
       <input type="hidden" name="id" value="{{.ID}}">
+      <input type="hidden" name="givens" value="{{.Example}}">
+      <input type="hidden" name="preview_difficulty" value="{{.Difficulty}}">
       <label for="difficulty">{{$.T "Difficulty"}}</label>
-      <select id="difficulty" name="difficulty">
-        {{$selected := .Difficulty}}{{range .Options}}<option value="{{.Difficulty}}" data-example="{{.Example}}" data-example-label="{{$.T "%s example board" ($.T .Difficulty.Title)}}" {{if eq .Difficulty $selected}}selected{{end}}>{{$.T .Difficulty.Title}}</option>{{end}}
+      <select id="difficulty" name="difficulty" hx-get="/games/new" hx-include="closest form" hx-push-url="false" hx-disabled-elt="[data-setup] button, #difficulty">
+        {{$selected := .Difficulty}}{{range .Options}}<option value="{{.}}" {{if eq . $selected}}selected{{end}}>{{$.T .Title}}</option>{{end}}
       </select>
-      <button type="submit">{{$.T "Generate game"}}</button>
+      <div role="group" class="setup-actions">
+        <button type="submit" {{if not .CanStart}}disabled{{end}}>{{$.T "Start game"}}</button>
+        <button type="submit" class="setup-refresh" name="action" value="refresh" formaction="/games/new" formmethod="get" hx-get="/games/new" hx-include="closest form" hx-vals='{"action":"refresh"}' hx-push-url="false" hx-disabled-elt="[data-setup] button, #difficulty" aria-label="{{$.T "Refresh board"}}" title="{{$.T "Refresh board"}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 8a8 8 0 1 0 0 8M20 3v5h-5"/></svg></button>
+      </div>
     </form>
   </aside>
 </div>

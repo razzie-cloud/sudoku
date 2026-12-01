@@ -91,6 +91,8 @@ assert(document.documentElement.lang === 'hu', 'document language');
 const difficulty = el('#difficulty');
 difficulty.value = 'easy';
 difficulty.dispatchEvent(new Event('change', {bubbles: true}));
+await wait(() => el('[data-example]').getAttribute('aria-label') === 'Mintatábla (Könnyű)');
+await settled();
 assert(el('[data-example]').getAttribute('aria-label') === 'Mintatábla (Könnyű)', 'example board language');
 el('.app-nav a[href="/puzzles"]').click();
 await wait(() => document.querySelector('[data-preview]'));
@@ -339,6 +341,7 @@ const original = el('[data-example]').getAttribute('aria-label');
 difficulty.value = 'master';
 difficulty.dispatchEvent(new Event('change'));
 await wait(() => el('[data-example]').getAttribute('aria-label') !== original);
+await settled();
 setTimeout(() => el('[data-setup] button').click(), 0);
 `)
 	b.WaitFor(`location.pathname.startsWith('/games/') && document.querySelector('h1')?.textContent === 'Master game' && document.querySelector('[data-cell][tabindex="0"]')`)
@@ -425,6 +428,75 @@ assert(el('.app-nav [aria-current="page"]').textContent === 'Puzzles', 'wrong ac
 				b.Eval("setTimeout(() => history.forward(), 0)")
 				b.WaitFor(`location.pathname.endsWith('/2') && document.querySelector('[data-cell][tabindex="0"]')`)
 				b.Run(`assert(cspViolations.length === 0, 'CSP violation: ' + cspViolations);`)
+			})
+		}
+	}
+	b.AssertNoErrors()
+}
+
+func TestBrowserGameCreator(t *testing.T) {
+	requireBrowser(t)
+	collections, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	storage := testStorage(t, collections)
+	b := sudokuBrowser(t, storage, uuid.New(), collections, nil)
+	for _, theme := range []string{"light", "dark"} {
+		b.Call("Emulation.setEmulatedMedia", map[string]any{"features": []map[string]string{{"name": "prefers-color-scheme", "value": theme}}})
+		for i, width := range []int{320, 390, 768, 1440} {
+			t.Run(theme+"/"+strconv.Itoa(width), func(t *testing.T) {
+				b.Viewport(width, 1000)
+				b.Navigate(testOrigin + "/sessions")
+				b.Run(`
+window.creatorHeader = document.querySelector('.topbar');
+el('.app-nav a[href="/games/new"]').click();
+await wait(() => document.querySelector('#difficulty[data-ready="true"]'));
+await settled();
+assert(document.querySelector('.topbar') === window.creatorHeader, 'creator navigation replaced the shell');
+const difficulty = el('#difficulty');
+const selected = ` + browser.Quote(string(board.Difficulties()[i])) + `;
+const initial = el('[name="givens"]').value;
+difficulty.value = selected;
+difficulty.dispatchEvent(new Event('change'));
+await wait(() => el('[name="preview_difficulty"]').value === selected && el('[name="givens"]').value !== initial);
+await settled();
+const shown = [...el('[data-example]').children].map(cell => cell.textContent || '0').join('');
+assert(el('[name="givens"]').value === shown, 'difficulty change left stale submitted clues');
+sessionStorage.setItem('creatorPrevious', shown);
+sessionStorage.setItem('creatorDifficulty', selected);
+const start = el('[data-setup] button[type="submit"]');
+const refresh = el('.setup-refresh');
+assert(start.textContent === 'Start game', 'start label');
+assert(refresh.getAttribute('aria-label') === 'Refresh board' && refresh.querySelector('svg'), 'refresh icon lacks an accessible label');
+assert(start.parentElement === refresh.parentElement && start.parentElement.getAttribute('role') === 'group', 'buttons are not grouped');
+const left = start.getBoundingClientRect(), right = refresh.getBoundingClientRect();
+assert(Math.abs(left.right - right.left) < 2 && Math.abs(left.height - right.height) < 2 && right.width >= 40, 'split button alignment or target size');
+refresh.focus();
+assert(document.activeElement === refresh, 'refresh is not keyboard focusable');
+setTimeout(() => refresh.click(), 0);
+`)
+				b.WaitFor(`document.querySelector('#difficulty[data-ready="true"]') && document.querySelector('[name="givens"]').value !== sessionStorage.getItem('creatorPrevious')`)
+				b.Run(`
+await settled();
+assert(document.querySelector('.topbar') === window.creatorHeader && location.pathname === '/games/new' && !location.search, 'refresh replaced the shell or changed the URL');
+const shown = [...el('[data-example]').children].map(cell => cell.textContent || '0').join('');
+assert(shown !== sessionStorage.getItem('creatorPrevious'), 'refresh left the same board');
+assert(el('#difficulty').value === sessionStorage.getItem('creatorDifficulty'), 'refresh changed the difficulty');
+assert(el('[name="givens"]').value === shown && el('[name="preview_difficulty"]').value === el('#difficulty').value, 'refresh desynchronized the preview and submission');
+assert(document.documentElement.scrollWidth <= innerWidth, 'creator horizontally overflowed');
+assert(cspViolations.length === 0, 'creator CSP violation');
+sessionStorage.setItem('creatorExpected', shown);
+`)
+				captureSudoku(t, b, "creator-"+theme+"-"+strconv.Itoa(width))
+				b.Run(`setTimeout(() => el('[data-setup] button[type="submit"]').click(), 0);`)
+				b.WaitFor(`document.querySelector('[data-play] [data-cell][tabindex="0"]') && document.readyState === 'complete'`)
+				b.Run(`
+const board = el('[data-play]');
+assert(board.dataset.givens === sessionStorage.getItem('creatorExpected'), 'Start game changed the displayed clues');
+assert(board.dataset.entries === board.dataset.givens, 'new game did not start with the preview clues');
+assert(cspViolations.length === 0, 'started game CSP violation');
+`)
 			})
 		}
 	}

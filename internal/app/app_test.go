@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -11,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -273,7 +275,12 @@ func TestRandomGameLifecycle(t *testing.T) {
 	}
 	ctx := t.Context()
 	generatedID := uuid.New()
-	data := url.Values{"id": {generatedID.String()}, "difficulty": {"expert"}}.Encode()
+	preview := request("GET", "/games/new?action=refresh&difficulty=expert", "", "", owner)
+	givensField := regexp.MustCompile(`name="givens" value="([0-9]{81})"`).FindStringSubmatch(preview.Body.String())
+	if preview.Code != http.StatusOK || len(givensField) != 2 {
+		t.Fatalf("preview status %d: %s", preview.Code, preview.Body)
+	}
+	data := url.Values{"id": {generatedID.String()}, "difficulty": {"expert"}, "givens": {givensField[1]}}.Encode()
 	form := "application/x-www-form-urlencoded"
 	path := "/games/" + generatedID.String()
 	for range 2 {
@@ -283,7 +290,7 @@ func TestRandomGameLifecycle(t *testing.T) {
 		}
 	}
 	generated, err := storage.Game(ctx, owner, generatedID)
-	if err != nil || board.Rate(generated.Givens) != board.Expert {
+	if err != nil || board.Rate(generated.Givens) != board.Expert || generated.Givens.String() != givensField[1] || generated.Entries != generated.Givens {
 		t.Fatalf("generated board %+v err=%v", generated, err)
 	}
 	if out := request("GET", path, "", "", other); out.Code != 404 {
@@ -327,6 +334,74 @@ func TestRandomGameLifecycle(t *testing.T) {
 	sessions, _, err := storage.Games(ctx, owner, false, store.Cursor{})
 	if err != nil || len(sessions) != 1 || sessions[0].ID != generatedID {
 		t.Fatalf("sessions %+v err=%v", sessions, err)
+	}
+}
+
+func TestGamePreviewAndValidation(t *testing.T) {
+	collections, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer := newTestSigner(t, testOrigin)
+	handler, err := New(config.Config{Origin: testOrigin}, nil, signer.verifier, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := uuid.New()
+	request := func(method, path, body string, cancelled bool) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, testOrigin+path, strings.NewReader(body))
+		r.Header.Set("Origin", testOrigin)
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		signer.sign(r, testOrigin, owner)
+		if cancelled {
+			ctx, cancel := context.WithCancel(r.Context())
+			cancel()
+			r = r.WithContext(ctx)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w
+	}
+	fieldPattern := regexp.MustCompile(`name="givens" value="([0-9]{81})"`)
+	var initial string
+	for range 2 {
+		out := request("GET", "/games/new", "", false)
+		match := fieldPattern.FindStringSubmatch(out.Body.String())
+		if out.Code != http.StatusOK || len(match) != 2 || match[1] == initial {
+			t.Fatalf("initial preview was not freshly generated: %d %s", out.Code, out.Body)
+		}
+		initial = match[1]
+		givens, _ := board.Parse(initial)
+		unique, err := board.Unique(t.Context(), givens)
+		if err != nil || !unique || board.Rate(givens) != board.Medium {
+			t.Fatal("initial preview is not a unique Medium board")
+		}
+	}
+	out := request("GET", "/games/new?action=refresh&difficulty=medium&givens="+initial, "", false)
+	match := fieldPattern.FindStringSubmatch(out.Body.String())
+	if out.Code != http.StatusOK || len(match) != 2 || match[1] == initial {
+		t.Fatalf("refresh preview: %d %s", out.Code, out.Body)
+	}
+	refreshed, _ := board.Parse(match[1])
+	unique, err := board.Unique(t.Context(), refreshed)
+	if err != nil || !unique || board.Rate(refreshed) != board.Medium {
+		t.Fatal("refresh did not render a unique Medium board")
+	}
+	out = request("GET", "/games/new?difficulty=easy&preview_difficulty=medium&givens="+match[1], "", true)
+	if out.Code != http.StatusServiceUnavailable || !strings.Contains(out.Body.String(), `name="givens" value="`+match[1]+`"`) || !strings.Contains(out.Body.String(), `value="medium" selected`) {
+		t.Fatalf("failed refresh lost the preview: %d %s", out.Code, out.Body)
+	}
+	out = request("GET", "/games/new", "", true)
+	if out.Code != http.StatusServiceUnavailable || !strings.Contains(out.Body.String(), `<button type="submit" disabled>`) {
+		t.Fatalf("failed initial generation left Start game enabled: %d %s", out.Code, out.Body)
+	}
+	for _, givens := range []string{"", "123", strings.Repeat("0", 81), strings.Repeat("1", 81), collections[0].Puzzles[0].String()} {
+		data := url.Values{"id": {uuid.NewString()}, "difficulty": {"medium"}, "givens": {givens}}.Encode()
+		out = request("POST", "/games", data, false)
+		if out.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("invalid board %q accepted: %d", givens, out.Code)
+		}
 	}
 }
 

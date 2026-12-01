@@ -9,8 +9,11 @@ Puzzles. Ordinary links support direct loads, while HTMX keeps the shell mounted
 during in-app navigation. Personal pages are no-store and HTMX history snapshots
 are disabled.
 
-- **New game** offers Easy, Medium, Hard, Expert and Master. Creating a game
-  generates a fresh board and opens it for play.
+- **New game** offers Easy, Medium, Hard, Expert and Master. Opening the creator
+  or changing difficulty generates a fresh preview. **Start game** opens the
+  displayed board for play. The grouped refresh icon generates a new
+  preview at the selected difficulty without creating a game. Starting validates
+  the submitted clues for uniqueness and the selected difficulty.
 - **Sessions** lists active random games. **Archive** holds solved games and
   games the player explicitly archives. Unsaved moves are flushed before
   archiving. An unfinished archived game can be resumed. Both views show the
