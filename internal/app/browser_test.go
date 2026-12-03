@@ -447,7 +447,7 @@ func TestBrowserGameCreator(t *testing.T) {
 		for i, width := range []int{320, 390, 768, 1440} {
 			t.Run(theme+"/"+strconv.Itoa(width), func(t *testing.T) {
 				b.Viewport(width, 1000)
-				b.Navigate(testOrigin + "/sessions")
+				b.Navigate(testOrigin + "/archive")
 				b.Run(`
 window.creatorHeader = document.querySelector('.topbar');
 el('.app-nav a[href="/games/new"]').click();
