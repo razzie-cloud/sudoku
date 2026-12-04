@@ -7,7 +7,8 @@ responsive board-and-sidebar layout and overview grids. The first navigation
 item opens the random game setup. The other items open Sessions, Archive and
 Puzzles. Ordinary links support direct loads, while HTMX keeps the shell mounted
 during in-app navigation. Personal pages are no-store and HTMX history snapshots
-are disabled.
+are disabled. Opening `/` with no active games redirects to `/games/new`;
+explicit Sessions links keep the list visible even when empty.
 
 - **New game** offers Easy, Medium, Hard, Expert and Master. Opening the creator
   or changing difficulty generates a fresh preview. **Start game** opens the

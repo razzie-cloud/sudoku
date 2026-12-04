@@ -121,7 +121,7 @@ func (a *Server) games(w http.ResponseWriter, r *http.Request) {
 		localizedHTTPError(w, r, message, status)
 		return
 	}
-	if len(games) == 0 && !archived && r.URL.Query().Get("before") == "" {
+	if r.URL.Path == "/" && len(games) == 0 && !archived && r.URL.Query().Get("before") == "" {
 		http.Redirect(w, r, "/games/new", http.StatusSeeOther)
 		return
 	}

@@ -3,6 +3,7 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,12 +36,15 @@ func TestEmptySessionsRedirect(t *testing.T) {
 				if w.Code != status || status == http.StatusSeeOther && w.Header().Get("Location") != "/games/new" {
 					t.Fatalf("%s (HTMX=%t): status=%d headers=%v", path, hx, w.Code, w.Header())
 				}
+				if path == "/sessions" && !strings.Contains(w.Body.String(), "No games in progress.") {
+					t.Fatalf("%s (HTMX=%t): missing empty sessions message", path, hx)
+				}
 			}
 		}
 	}
-	paths := []string{"/", "/sessions"}
+	paths := []string{"/"}
 	check(paths, http.StatusSeeOther)
-	check([]string{"/archive"}, http.StatusOK)
+	check([]string{"/sessions", "/archive"}, http.StatusOK)
 	game, err := s.CreateGame(t.Context(), owner, uuid.New(), board.Easy, givens)
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +57,7 @@ func TestEmptySessionsRedirect(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(paths, http.StatusSeeOther)
-	check([]string{"/archive"}, http.StatusOK)
+	check([]string{"/sessions", "/archive"}, http.StatusOK)
 	before := encodeCursor(store.Cursor{UpdatedAt: time.Now().Add(-time.Hour), ID: uuid.New()})
 	check([]string{"/sessions?before=" + before}, http.StatusOK)
 }
@@ -69,12 +73,12 @@ func TestBrowserEmptySessionsRedirect(t *testing.T) {
 		for _, width := range []int{320, 390, 768, 1440} {
 			b.Viewport(width, 1000)
 			b.Navigate(testOrigin + "/archive")
-			b.Run(`window.header=el('.topbar');el('.app-nav a[href="/sessions"]').click();await wait(()=>location.pathname==='/games/new'&&document.querySelector('#difficulty[data-ready="true"]'));await settled();assert(el('.topbar')===header,'redirect replaced shell');assert(el('.app-nav a[href="/games/new"]').getAttribute('aria-current')==='page','new game marker missing');assert(document.documentElement.scrollWidth<=innerWidth,'setup overflow');assert(cspViolations.length===0,'CSP violation');`)
+			b.Run(`window.header=el('.topbar');el('.app-nav a[href="/sessions"]').click();await wait(()=>location.pathname==='/sessions'&&document.querySelector('.game-list'));await settled();assert(el('.topbar')===header,'navigation replaced shell');assert(el('.app-nav a[href="/sessions"]').getAttribute('aria-current')==='page','sessions marker missing');assert(el('.game-list').textContent.includes('No games in progress.'),'empty sessions message missing');assert(document.documentElement.scrollWidth<=innerWidth,'sessions overflow');assert(cspViolations.length===0,'CSP violation');`)
 		}
 	}
 	b.Eval("setTimeout(()=>history.back(),0)")
 	b.WaitFor(`location.pathname==='/archive'&&document.querySelector('.game-list')`)
 	b.Eval("setTimeout(()=>history.forward(),0)")
-	b.WaitFor(`location.pathname==='/games/new'&&document.querySelector('#difficulty[data-ready="true"]')`)
+	b.WaitFor(`location.pathname==='/sessions'&&document.querySelector('.game-list')`)
 	b.AssertNoErrors()
 }
