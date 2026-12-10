@@ -21,3 +21,12 @@ here, parent Compose and coordination files in the parent, and Swarm files in
   with production CSP and app navigation.
 
 Remote creation, publishing and deployment require authorization.
+
+## Localization
+
+Every UI change must include English source messages and Hungarian catalog entries,
+including accessible labels, configured cards, browser copy and errors. Keep machine
+identifiers and user content literal. Catalog files are BCP 47 tags; adding a catalog
+registers its language automatically. Keep all catalogs' source keys and placeholders
+in sync. Run the module tests (including translation coverage) and the parent's
+`make test-localization`; inspect both languages/themes at mobile/tablet/desktop.
