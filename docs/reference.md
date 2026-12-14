@@ -28,7 +28,8 @@ explicit Sessions links keep the list visible even when empty.
 - **Play** uses an editable 9×9 board next to digit, clear and pencil controls.
   Players can enter digits and move between cells with the keyboard. Clues are
   immutable. Completed boards are read-only. Collection puzzles offer a link
-  to the next unfinished slot.
+  to the next unfinished slot. Pencil marks turn red when the same digit is
+  already placed in their row, column or box, updating as entries change.
 
 ## Generation and collections
 

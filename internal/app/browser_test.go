@@ -72,6 +72,94 @@ window.editCell = (index, digit) => {
 	return b
 }
 
+func TestBrowserPencilConflicts(t *testing.T) {
+	requireBrowser(t)
+	storage := testStorage(t, nil)
+	owner, id := uuid.New(), uuid.New()
+	var givens board.Board
+	givens[8], givens[72], givens[10], givens[40] = 1, 2, 3, 4
+	game, err := storage.CreateGame(t.Context(), owner, id, board.Easy, givens)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := game.Edit
+	edit.Entries[4], edit.Entries[36], edit.Entries[20], edit.Entries[50] = 5, 6, 7, 8
+	edit.Notes[0], edit.Notes[80] = 511, 1<<8
+	if _, err := storage.SaveGame(t.Context(), owner, id, edit); err != nil {
+		t.Fatal(err)
+	}
+	b := sudokuBrowser(t, storage, owner, nil, nil)
+	b.Call("Network.enable", nil)
+	for _, language := range []string{"en", "hu"} {
+		b.Call("Network.setExtraHTTPHeaders", map[string]any{"headers": map[string]string{"Accept-Language": language}})
+		for _, theme := range []string{"light", "dark"} {
+			b.Call("Emulation.setEmulatedMedia", map[string]any{"features": []map[string]string{{"name": "prefers-color-scheme", "value": theme}}})
+			for _, width := range []int{320, 390, 768, 1440} {
+				b.Viewport(width, 1000)
+				b.Navigate(testOrigin + "/games/" + id.String())
+				b.Run(`
+const marks = el('[data-cell="0"] [data-marks]').children;
+const normal = getComputedStyle(marks[8]).color;
+assert(normal !== getComputedStyle(marks[0]).color, 'row conflict is not red');
+for (const n of [1, 2, 3, 5, 6, 7]) {
+  assert(getComputedStyle(marks[n - 1]).color === getComputedStyle(marks[0]).color, 'missing conflict for ' + n);
+}
+for (const n of [4, 8, 9]) {
+  assert(getComputedStyle(marks[n - 1]).color === normal, 'unrelated entry or pencil mark conflicts for ' + n);
+}
+assert(document.documentElement.scrollWidth <= innerWidth, 'play layout overflow');
+const cell = el('[data-cell="0"]').getBoundingClientRect();
+const next = el('[data-cell="1"]').getBoundingClientRect();
+assert(Math.abs(cell.right - next.left) < .4 && Math.abs(cell.top - next.top) < .4, 'cell alignment');
+const rects = [...marks].map(mark => mark.getBoundingClientRect());
+for (let i = 1; i < 9; i++) {
+  if (i % 3) assert(Math.abs(rects[i].top - rects[i - 1].top) < .4, 'pencil row alignment');
+  if (i >= 3) assert(Math.abs(rects[i].left - rects[i - 3].left) < .4, 'pencil column alignment');
+}
+const keys = [...document.querySelectorAll('[data-key]')].map(key => key.getBoundingClientRect());
+assert(keys.every(key => Math.abs(key.height - keys[0].height) < .4), 'keypad control heights');
+assert(cspViolations.length === 0, 'CSP violation: ' + cspViolations);
+`)
+				captureSudoku(t, b, "pencil-"+language+"-"+theme+"-"+strconv.Itoa(width))
+			}
+		}
+	}
+	b.Run(`
+const marks = el('[data-cell="0"] [data-marks]').children;
+const normal = getComputedStyle(marks[8]).color;
+for (const [index, digit] of [[4, 5], [36, 6], [20, 7]]) {
+  editCell(index, 0);
+  assert(getComputedStyle(marks[digit - 1]).color === normal, 'clearing entry retained conflict');
+  editCell(index, 9);
+  assert(getComputedStyle(marks[8]).color !== normal, 'replacement entry did not conflict');
+  editCell(index, digit);
+  assert(getComputedStyle(marks[8]).color === normal, 'replacement conflict did not clear');
+}
+editCell(4, 1);
+assert(el('[data-cell="4"]').classList.contains('conflict'), 'filled entry conflict lost');
+await wait(() => getComputedStyle(marks[0]).color === getComputedStyle(el('[data-cell="4"]')).color);
+editCell(4, 5);
+el('[data-pencil]').click();
+editCell(0, 1);
+assert(marks[0].textContent === '' && !marks[0].classList.contains('conflict'), 'removed mark retained conflict');
+editCell(0, 1);
+assert(marks[0].textContent === '1' && getComputedStyle(marks[0]).color !== normal, 'new mark did not conflict');
+await wait(() => el('[data-status]').textContent === JSON.parse(document.body.dataset.messages).saved);
+setTimeout(() => el('[data-archive] button').click(), 0);
+`)
+	b.WaitFor(`location.pathname === '/archive' && document.querySelector('.game-card-link') && document.readyState === 'complete'`)
+	b.Run(`
+await settled();
+el('.game-card-link').click();
+await wait(() => document.querySelector('[data-play][data-readonly="true"]'));
+await settled();
+const archived = el('[data-cell="0"] [data-marks]').children;
+assert(getComputedStyle(archived[0]).color !== getComputedStyle(archived[8]).color, 'archived pencil conflict missing');
+assert(cspViolations.length === 0, 'CSP violation: ' + cspViolations);
+`)
+	b.AssertNoErrors()
+}
+
 func TestBrowserHungarianSudoku(t *testing.T) {
 	requireBrowser(t)
 	collections, _, _ := testPuzzles(t)

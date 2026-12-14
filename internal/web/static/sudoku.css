@@ -232,7 +232,7 @@ footer { text-align: center; color: var(--pico-muted-color); padding: 2rem 1rem;
   outline-offset: -2px;
 }
 .cell:disabled { opacity: 1; cursor: default; }
-.cell.conflict { color: var(--grid-conflict); }
+.cell.conflict, .pencil > .conflict { color: var(--grid-conflict); }
 .pencil {
   position: absolute;
   inset: 1px;

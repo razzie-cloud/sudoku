@@ -35,8 +35,8 @@
       this.readonly = root.dataset.readonly === 'true';
       if (!this.readonly) {
         this.select(this.active);
-        this.paint();
       }
+      this.paint();
       root.addEventListener('click', event => this.click(event));
       root.addEventListener('keydown', event => this.keydown(event));
       this.archive?.addEventListener('submit', event => this.submitArchive(event));
@@ -135,6 +135,12 @@
     paint() {
       for (const [i, cell] of this.cells.entries()) {
         const value = this.entries[i];
+        const row = Math.floor(i / 9);
+        const column = i % 9;
+        const conflicts = number => number && this.entries.some((other, j) => j !== i && other === number && (
+          Math.floor(j / 9) === row || j % 9 === column ||
+          Math.floor(j / 27) === Math.floor(row / 3) && Math.floor((j % 9) / 3) === Math.floor(column / 3)
+        ));
         const marks = cell.querySelector('[data-marks]');
         cell.querySelector('[data-digit]').textContent = digit(value);
         marks.hidden = Boolean(value);
@@ -142,15 +148,10 @@
         for (const [n, mark] of [...marks.children].entries()) {
           const present = this.notes[i] & (1 << n);
           mark.textContent = present ? n + 1 : '';
+          mark.classList.toggle('conflict', Boolean(present && conflicts(n + 1)));
           if (present) notes.push(n + 1);
         }
-        const row = Math.floor(i / 9);
-        const column = i % 9;
-        const conflicting = value && this.entries.some((other, j) => j !== i && other === value && (
-          Math.floor(j / 9) === row || j % 9 === column ||
-          Math.floor(j / 27) === Math.floor(row / 3) && Math.floor((j % 9) / 3) === Math.floor(column / 3)
-        ));
-        cell.classList.toggle('conflict', Boolean(conflicting && !this.givens[i]));
+        cell.classList.toggle('conflict', Boolean(conflicts(value) && !this.givens[i]));
         let label = 'cellEmpty';
         if (this.givens[i]) label = 'cellClue';
         else if (value) label = 'cellValue';
