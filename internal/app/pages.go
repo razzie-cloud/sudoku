@@ -57,7 +57,7 @@ func (a *Server) page(w http.ResponseWriter, r *http.Request, name string, data 
 	case puzzlePage:
 		p.Title, p.Nav = p.T("%s %d", p.T(v.Title), v.Slot), "puzzles"
 		p.Board = &boardView{State: v.State, Title: p.Title, URL: "/puzzles/" + v.Collection + "/" + strconv.Itoa(v.Slot), Givens: v.Givens,
-			BackURL: "/puzzles", BackLabel: p.T("← Puzzles"), ReadOnly: v.CompletedAt != nil,
+			ReadOnly:  v.CompletedAt != nil,
 			Completed: v.CompletedAt != nil, Puzzle: true, Next: v.Next}
 	}
 	if p.Board != nil {

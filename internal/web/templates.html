@@ -47,7 +47,7 @@
 <div class="game-grid">
   <section class="example-board">
     <h2>{{$.T "Example board"}}</h2>
-    <div class="mini-board sudoku-grid" data-example role="img" aria-label="{{$.T "%s example board" ($.T .Difficulty.Title)}}">
+    <div class="sudoku-grid" data-example role="img" aria-label="{{$.T "%s example board" ($.T .Difficulty.Title)}}">
       {{template "mini-cells" .Example}}
     </div>
   </section>
@@ -100,7 +100,10 @@
 {{end}}
 
 {{define "play"}}{{with .Board}}
-<h1>{{.Title}}</h1>
+{{if .Puzzle}}<div class="puzzle-heading">
+  <h1>{{.Title}}</h1>
+  {{if .Next}}<a href="{{.Next}}" role="button" data-next>{{$.T "Next unsolved →"}}</a>{{end}}
+</div>{{else}}<h1>{{.Title}}</h1>{{end}}
 <section class="game-grid" data-play data-save-url="{{.URL}}/save" data-entries="{{.Entries}}" data-givens="{{.Givens}}" data-notes="{{.NotesText}}" data-revision="{{.Revision}}" data-readonly="{{.ReadOnly}}" data-completed="{{.Completed}}">
   <div class="play-board"><section class="sudoku-grid" aria-label="{{$.T "Sudoku board"}}">
     {{$b := .}}{{range $i, $digit := .Entries}}{{$clue := index $b.Givens $i}}{{$notes := index $b.Notes $i}}
@@ -129,11 +132,12 @@
       <noscript><p>{{$.T "Enable JavaScript to edit the board."}}</p></noscript>
     </div>
     {{end}}
+    {{if .Puzzle}}
+      {{if not .Next}}<span data-next {{if not .Completed}}hidden{{end}}>{{$.T "Collection complete"}}</span>{{end}}
+    {{else}}
     <div class="play-actions">
       <a href="{{.BackURL}}" data-back>{{.BackLabel}}</a>
-      {{if .Next}}<a href="{{.Next}}" {{if not .Completed}}hidden{{end}} data-next>{{$.T "Next unfinished puzzle →"}}</a>{{end}}
-      {{if and .Puzzle (not .Next)}}<span data-next {{if not .Completed}}hidden{{end}}>{{$.T "Collection complete"}}</span>{{end}}
-      {{if and (not .Puzzle) (not .Completed)}}
+      {{if not .Completed}}
       <form method="post" action="{{.URL}}/archive" hx-boost="false" data-archive>
         <input type="hidden" name="revision" value="{{.Revision}}">
         <input type="hidden" name="action" value="{{if .ReadOnly}}resume{{else}}archive{{end}}">
@@ -141,6 +145,7 @@
       </form>
       {{end}}
     </div>
+    {{end}}
   </aside>
 </section>
 {{end}}{{end}}

@@ -163,6 +163,7 @@ assert(cspViolations.length === 0, 'CSP violation: ' + cspViolations);
 func TestBrowserHungarianSudoku(t *testing.T) {
 	requireBrowser(t)
 	collections, _, _ := testPuzzles(t)
+	collections[0].Puzzles = append(collections[0].Puzzles, collections[0].Puzzles[0])
 	storage := testStorage(t, collections)
 	var conflict atomic.Bool
 	b := sudokuBrowser(t, storage, uuid.New(), collections, func(req browser.Request) *browser.Response {
@@ -208,7 +209,7 @@ assert(cspViolations.length === 0, 'CSP violation: ' + cspViolations);
 		for _, width := range []int{320, 390, 768, 1440} {
 			b.Viewport(width, 1000)
 			b.Run(`await frame();assert(document.documentElement.scrollWidth<=innerWidth,'Hungarian page overflow');`)
-			if width == 390 || width == 1440 {
+			if width >= 390 {
 				captureSudoku(t, b, "hungarian-"+theme+"-"+strconv.Itoa(width))
 			}
 		}
@@ -279,7 +280,7 @@ assert(el('[data-cell="0"] [data-digit]').textContent === '9', 'first edit lost'
 	}
 
 	b.Run(`
-el('[data-back]').click();
+el('.app-nav a[href="/puzzles"]').click();
 await wait(() => location.pathname === '/puzzles' && document.querySelector('.puzzle-grid'));
 const tile = el('[data-preview]');
 assert(tile.textContent.trim() === '1' && tile.getAttribute('aria-label').includes('In progress'), 'missing progress label or extra tile copy');
@@ -291,7 +292,7 @@ assert(el('[data-cell="1"] [data-marks]').children[2].textContent === '3', 'resu
 
 	saveStatus.Store(http.StatusUnauthorized)
 	holdNavigation.Store(true)
-	b.Run(`el('[data-back]').click();`)
+	b.Run(`el('.app-nav a[href="/puzzles"]').click();`)
 	select {
 	case <-started:
 	case <-time.After(3 * time.Second):
@@ -308,7 +309,7 @@ assert(el('[data-cell="0"] [data-digit]').textContent === '5', 'authentication f
 	if b.DialogCount() != dialogs+1 {
 		t.Fatal("slow navigation did not ask to discard the new draft")
 	}
-	b.Run(`el('[data-back]').click(); assert(location.pathname.endsWith('/1'), 'dirty HTMX link navigated');`)
+	b.Run(`el('.app-nav a[href="/puzzles"]').click(); assert(location.pathname.endsWith('/1'), 'dirty HTMX link navigated');`)
 	b.Run(`history.back(); await wait(() => location.pathname.endsWith('/1')); await new Promise(resolve => setTimeout(resolve, 300)); assert(location.pathname.endsWith('/1') && el('[data-cell="0"] [data-digit]').textContent === '5', 'history navigation dropped draft');`)
 	if b.DialogCount() != dialogs+3 {
 		t.Fatalf("dirty link/back guard dialogs=%d, want %d", b.DialogCount(), dialogs+3)
@@ -352,7 +353,13 @@ assert(el('[data-next]').textContent === 'Collection complete' && !el('[data-nex
 		b.Call("Emulation.setEmulatedMedia", map[string]any{"features": []map[string]string{{"name": "prefers-color-scheme", "value": theme}}})
 		for _, width := range []int{320, 390, 768, 1440} {
 			b.Viewport(width, 1000)
-			b.Run(`await frame();fireworks.play();await frame();assert(getComputedStyle(el('.fireworks')).pointerEvents==='none','fireworks block controls');assert(document.documentElement.scrollWidth<=innerWidth,'fireworks overflow');`)
+			b.Run(`await frame();
+await wait(()=>el('.cell:not(.clue)').getAnimations().length===0);
+const entry = getComputedStyle(el('.cell:not(.clue) [data-digit]')).color;
+const clue = getComputedStyle(el('.cell.clue [data-digit]')).color;
+const [red, green, blue] = entry.match(/\d+/g).map(Number);
+assert(green > red && green > blue && entry !== clue, 'solved entries should be green and distinct from clues');
+fireworks.play();await frame();assert(getComputedStyle(el('.fireworks')).pointerEvents==='none','fireworks block controls');assert(document.documentElement.scrollWidth<=innerWidth,'fireworks overflow');`)
 			if width == 390 || width == 1440 {
 				b.Run(`await new Promise(resolve=>setTimeout(resolve,700));`)
 				captureSudoku(t, b, "fireworks-"+theme+"-"+strconv.Itoa(width))
@@ -364,7 +371,7 @@ assert(el('[data-next]').textContent === 'Collection complete' && !el('[data-nex
 	b.Call("Emulation.setEmulatedMedia", map[string]any{"features": []map[string]string{{"name": "prefers-reduced-motion", "value": "no-preference"}}})
 	b.Run(`
 fireworks.play();
-el('[data-back]').click();
+el('.app-nav a[href="/puzzles"]').click();
 await wait(() => document.querySelector('[data-preview]'));
 assert(el('[data-preview]').getAttribute('aria-label').includes('Completed'), 'completion did not persist');
 assert(!document.querySelector('.fireworks'), 'fireworks survived navigation');
@@ -500,6 +507,8 @@ second.dispatchEvent(new PointerEvent('pointerover', {pointerType: 'mouse', bubb
 assert(!el('#puzzle-tooltip').hidden, 'hover did not show tooltip');
 second.click();
 await wait(() => location.pathname.endsWith('/2') && document.querySelector('[data-cell][tabindex="0"]'));
+assert(!document.querySelector('[data-back]'), 'duplicate puzzle navigation');
+assert(el('[data-next]').offsetWidth && el('[data-next]').pathname.endsWith('/3'), 'next unsolved puzzle missing before completion');
 assert(document.documentElement.scrollWidth <= innerWidth, 'play layout horizontally overflowed');
 const board = el('.play-board .sudoku-grid').getBoundingClientRect();
 assert(Math.abs(board.width - board.height) < 2, 'board is not square');
@@ -508,7 +517,7 @@ const secondCell = el('[data-cell="1"]').getBoundingClientRect();
 assert(Math.abs(secondCell.left - first.right) < .4, 'cells overlap their grid lines');
 assert(el('.app-nav [aria-current="page"]').textContent === 'Puzzles', 'wrong active nav');
 `)
-				if width == 390 || width == 1440 {
+				if width >= 390 {
 					captureSudoku(t, b, "play-"+theme+"-"+strconv.Itoa(width))
 				}
 				b.Eval("setTimeout(() => history.back(), 0)")
@@ -575,12 +584,15 @@ assert(el('[name="givens"]').value === shown && el('[name="preview_difficulty"]'
 assert(document.documentElement.scrollWidth <= innerWidth, 'creator horizontally overflowed');
 assert(cspViolations.length === 0, 'creator CSP violation');
 sessionStorage.setItem('creatorExpected', shown);
+sessionStorage.setItem('creatorWidth', el('[data-example]').getBoundingClientRect().width);
 `)
 				captureSudoku(t, b, "creator-"+theme+"-"+strconv.Itoa(width))
 				b.Run(`setTimeout(() => el('[data-setup] button[type="submit"]').click(), 0);`)
 				b.WaitFor(`document.querySelector('[data-play] [data-cell][tabindex="0"]') && document.readyState === 'complete'`)
 				b.Run(`
 const board = el('[data-play]');
+const playWidth = board.querySelector('.sudoku-grid').getBoundingClientRect().width;
+assert(Math.abs(playWidth - Number(sessionStorage.getItem('creatorWidth'))) < 1, 'preview and play board sizes differ');
 assert(board.dataset.givens === sessionStorage.getItem('creatorExpected'), 'Start game changed the displayed clues');
 assert(board.dataset.entries === board.dataset.givens, 'new game did not start with the preview clues');
 assert(cspViolations.length === 0, 'started game CSP violation');

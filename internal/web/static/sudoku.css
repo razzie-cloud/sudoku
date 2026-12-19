@@ -65,6 +65,7 @@
   --grid-line: #becad7;
   --grid-frame: #627991;
   --grid-entry: #255d89;
+  --grid-solved: #157343;
   --grid-selected: #dcebf9;
   --grid-focus: #255d89;
   --grid-conflict: #a02c3c;
@@ -79,6 +80,7 @@
     --grid-line: #43576d;
     --grid-frame: #8398af;
     --grid-entry: #99d2ff;
+    --grid-solved: #72df9f;
     --grid-selected: #254563;
     --grid-focus: #91cfff;
     --grid-conflict: #ff9aa3;
@@ -168,6 +170,8 @@ footer { text-align: center; color: var(--pico-muted-color); padding: 2rem 1rem;
   padding: .55rem .85rem;
   background: var(--pico-card-background-color);
 }
+/* Keep the same board width when the play controls require scrolling. */
+html:has(.game-grid) { scrollbar-gutter: stable; }
 .game-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(225px, 1fr);
@@ -175,7 +179,6 @@ footer { text-align: center; color: var(--pico-muted-color); padding: 2rem 1rem;
   align-items: start;
 }
 .play-board, .example-board { width: 100%; max-width: 600px; }
-.example-board .sudoku-grid { max-width: 480px; }
 .play-sidebar { min-width: 0; width: min(100%, 365px); }
 .setup-actions .setup-refresh { position: relative; flex: 0 0 auto; width: auto; }
 .setup-refresh::after { content: ""; position: absolute; inset-block: 25%; inset-inline-start: 0; border-inline-start: 1px solid currentColor; opacity: .3; pointer-events: none; }
@@ -220,10 +223,13 @@ footer { text-align: center; color: var(--pico-muted-color); padding: 2rem 1rem;
   position: relative;
   background: var(--grid-cell);
   color: var(--grid-entry);
-  font-size: 1.3rem;
-  font-size: clamp(1.1rem, 6.5cqw, 2.4rem);
   touch-action: manipulation;
 }
+.cell, .example-board .sudoku-grid > * {
+  font-size: 1.3rem;
+  font-size: clamp(1.1rem, 6.5cqw, 2.4rem);
+}
+[data-play][data-completed="true"] { --grid-entry: var(--grid-solved); }
 .cell.clue { color: var(--pico-h1-color); background: var(--grid-clue); font-weight: 650; }
 .cell:is(:hover, :active, [aria-current="true"]) { background: var(--grid-selected); }
 .cell:focus-visible {
@@ -317,3 +323,22 @@ footer { text-align: center; color: var(--pico-muted-color); padding: 2rem 1rem;
 .fireworks { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 100; }
 
 body > #workspace { flex: 1; }
+
+.puzzle-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-bottom: 1rem;
+}
+.puzzle-heading h1 { margin: 0; }
+.puzzle-heading [data-next] {
+  margin: 0;
+  padding: .5rem .65rem;
+  background: #ffc65b;
+  border-color: #ffc65b;
+  border-radius: .5rem;
+  color: #201704;
+  font-size: .95rem;
+}

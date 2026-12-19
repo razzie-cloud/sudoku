@@ -34,7 +34,7 @@
   "Medium": "Közepes",
   "Moves save automatically.": "A lépések automatikusan mentésre kerülnek.",
   "New game": "Új játék",
-  "Next unfinished puzzle →": "Következő megoldatlan feladvány →",
+  "Next unsolved →": "Következő megoldatlan →",
   "No archived games yet.": "Még nincsenek archivált játékok.",
   "No games in progress.": "Nincs folyamatban lévő játék.",
   "Older games": "Régebbi játékok",
@@ -76,6 +76,5 @@
   "Verified identity required.": "Ellenőrzött bejelentkezés szükséges.",
   "Your cloud session expired. Sign in again.": "A Razzie Cloud-munkameneted lejárt. Jelentkezz be újra.",
   "← Archive": "← Archívum",
-  "← Puzzles": "← Feladványok",
   "← Sessions": "← Játékok"
 }

@@ -11,8 +11,8 @@ are disabled. Opening `/` with no active games redirects to `/games/new`;
 explicit Sessions links keep the list visible even when empty.
 
 - **New game** offers Easy, Medium, Hard, Expert and Master. Opening the creator
-  or changing difficulty generates a fresh preview. **Start game** opens the
-  displayed board for play. The grouped refresh icon generates a new
+  or changing difficulty generates a fresh preview at the same size as
+  the playing board. **Start game** opens the displayed board for play. The grouped refresh icon generates a new
   preview at the selected difficulty without creating a game. Starting validates
   the submitted clues for uniqueness and the selected difficulty.
 - **Sessions** lists active random games. **Archive** holds solved games and
@@ -27,9 +27,11 @@ explicit Sessions links keep the list visible even when empty.
   open the saved attempt or the initial board if no moves have been saved.
 - **Play** uses an editable 9×9 board next to digit, clear and pencil controls.
   Players can enter digits and move between cells with the keyboard. Clues are
-  immutable. Completed boards are read-only. Collection puzzles offer a link
-  to the next unfinished slot. Pencil marks turn red when the same digit is
-  already placed in their row, column or box, updating as entries change.
+  immutable. On completed boards, player entries turn green and all cells
+  become read-only. The puzzle heading links to the
+  next unfinished slot whenever another is available, even before solving
+  the current puzzle. The navigation bar returns to the collections. Pencil
+  marks turn red when the same digit is already placed in their row, column or box, updating as entries change.
 
 ## Generation and collections
 
